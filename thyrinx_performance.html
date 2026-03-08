@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THYRINX // Performance Analysis</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;700;800&display=swap');
+
+  :root {
+    --bg: #080c10;
+    --surface: #0d1318;
+    --border: #1a2530;
+    --accent: #00d4ff;
+    --green: #00ff88;
+    --orange: #ff8800;
+    --red: #ff3355;
+    --yellow: #ffdd00;
+    --text: #c8d8e8;
+    --muted: #4a6070;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: 
+      radial-gradient(ellipse 60% 40% at 20% 20%, rgba(0,212,255,0.04) 0%, transparent 60%),
+      radial-gradient(ellipse 50% 50% at 80% 80%, rgba(0,255,136,0.03) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .scanlines {
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.08) 2px, rgba(0,0,0,0.08) 4px);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .container {
+    position: relative;
+    z-index: 2;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 40px 24px;
+  }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 48px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 24px;
+  }
+
+  .logo {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  h1 {
+    font-size: clamp(28px, 5vw, 48px);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -1px;
+    color: #fff;
+  }
+
+  h1 span { color: var(--accent); }
+
+  .header-meta {
+    text-align: right;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.8;
+  }
+
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+    margin-bottom: 40px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+
+  .stat-card.blue::before { background: var(--accent); }
+  .stat-card.green::before { background: var(--green); }
+  .stat-card.orange::before { background: var(--orange); }
+  .stat-card.red::before { background: var(--red); }
+  .stat-card.yellow::before { background: var(--yellow); }
+
+  .stat-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .stat-value {
+    font-size: 32px;
+    font-weight: 800;
+    line-height: 1;
+    color: #fff;
+  }
+
+  .stat-sub {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+
+  .section {
+    margin-bottom: 40px;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .section-title {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  .section-line {
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .chart-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 24px;
+    position: relative;
+  }
+
+  .chart-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 4px;
+  }
+
+  .chart-sub {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    margin-bottom: 24px;
+  }
+
+  canvas { display: block; width: 100% !important; }
+
+  .legend {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+  }
+
+  .legend-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  @media (max-width: 700px) { .two-col { grid-template-columns: 1fr; } }
+
+  .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .bar-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    width: 90px;
+    flex-shrink: 0;
+    text-align: right;
+  }
+
+  .bar-track {
+    flex: 1;
+    height: 20px;
+    background: rgba(255,255,255,0.04);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .bar-fill {
+    height: 100%;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 8px;
+    transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .bar-val {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: rgba(0,0,0,0.8);
+    font-weight: bold;
+  }
+
+  .insight-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+  }
+
+  .insight-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid;
+    padding: 16px 20px;
+  }
+
+  .insight-card.danger { border-left-color: var(--red); }
+  .insight-card.warn { border-left-color: var(--orange); }
+  .insight-card.good { border-left-color: var(--green); }
+  .insight-card.info { border-left-color: var(--accent); }
+
+  .insight-tag {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .insight-card.danger .insight-tag { color: var(--red); }
+  .insight-card.warn .insight-tag { color: var(--orange); }
+  .insight-card.good .insight-tag { color: var(--green); }
+  .insight-card.info .insight-tag { color: var(--accent); }
+
+  .insight-text {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text);
+  }
+
+  .insight-text strong { color: #fff; }
+
+  footer {
+    margin-top: 48px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .footer-text {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+  }
+
+  .target-badge {
+    background: rgba(0,212,255,0.1);
+    border: 1px solid rgba(0,212,255,0.3);
+    padding: 8px 16px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 2px;
+  }
+
+  .tab-row {
+    display: flex;
+    gap: 2px;
+    margin-bottom: 20px;
+  }
+
+  .tab {
+    padding: 8px 16px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    transition: all 0.2s;
+  }
+
+  .tab.active {
+    background: var(--accent);
+    color: #000;
+    border-color: var(--accent);
+    font-weight: 700;
+  }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+</style>
+</head>
+<body>
+<div class="scanlines"></div>
+<div class="container">
+
+  <header>
+    <div>
+      <div class="logo">// Allen Performance Report</div>
+      <h1>THYRINX<span>.</span><br>STATS</h1>
+    </div>
+    <div class="header-meta">
+      CLASS 11 · 2025–26<br>
+      BATCH 2 → SRG TARGET<br>
+      TOTAL TESTS · 24<br>
+      GENERATED · 2026
+    </div>
+  </header>
+
+  <!-- Stat Cards -->
+  <div class="stat-grid">
+    <div class="stat-card blue">
+      <div class="stat-label">Best Rank</div>
+      <div class="stat-value" style="color:var(--accent)">34</div>
+      <div class="stat-sub">Feb 09 · JEE Adv</div>
+    </div>
+    <div class="stat-card green">
+      <div class="stat-label">Best Score</div>
+      <div class="stat-value" style="color:var(--green)">113</div>
+      <div class="stat-sub">Jan 21 · JEE Main</div>
+    </div>
+    <div class="stat-card red">
+      <div class="stat-label">Worst Rank</div>
+      <div class="stat-value" style="color:var(--red)">189</div>
+      <div class="stat-sub">Feb 23 · JEE Adv</div>
+    </div>
+    <div class="stat-card orange">
+      <div class="stat-label">Main Avg</div>
+      <div class="stat-value" style="color:var(--orange)">79</div>
+      <div class="stat-sub">across all tests</div>
+    </div>
+    <div class="stat-card yellow">
+      <div class="stat-label">Adv Avg</div>
+      <div class="stat-value" style="color:var(--yellow)">22</div>
+      <div class="stat-sub">⚠ biggest weakness</div>
+    </div>
+    <div class="stat-card green">
+      <div class="stat-label">SRG Target</div>
+      <div class="stat-value" style="color:var(--green)">30</div>
+      <div class="stat-sub">rank needed</div>
+    </div>
+  </div>
+
+  <!-- Main Chart -->
+  <div class="section">
+    <div class="section-header">
+      <span class="section-title">// Rank Trajectory</span>
+      <div class="section-line"></div>
+    </div>
+    <div class="chart-box">
+      <div class="chart-title">All Tests — Rank Over Time</div>
+      <div class="chart-sub">Lower rank = better · SRG cutoff = top 30</div>
+      <div class="tab-row">
+        <button class="tab active" onclick="switchTab('all')">ALL</button>
+        <button class="tab" onclick="switchTab('main')">JEE MAIN</button>
+        <button class="tab" onclick="switchTab('adv')">JEE ADVANCED</button>
+      </div>
+      <canvas id="rankChart" height="280"></canvas>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:var(--accent)"></div> Minor</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--orange)"></div> Major</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div> Revision</div>
+        <div class="legend-item"><div class="legend-dot" style="background:rgba(255,51,85,0.5); border: 1px dashed var(--red)"></div> SRG Cutoff (rank 30)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Score Chart -->
+  <div class="section">
+    <div class="section-header">
+      <span class="section-title">// Score Trend</span>
+      <div class="section-line"></div>
+    </div>
+    <div class="two-col">
+      <div class="chart-box">
+        <div class="chart-title">JEE Main — Marks</div>
+        <div class="chart-sub">Target: 130+ per test</div>
+        <canvas id="mainScoreChart" height="220"></canvas>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title">JEE Advanced — Marks</div>
+        <div class="chart-sub">This is your weakest area</div>
+        <canvas id="advScoreChart" height="220"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pattern bars -->
+  <div class="section">
+    <div class="section-header">
+      <span class="section-title">// Test Type Performance</span>
+      <div class="section-line"></div>
+    </div>
+    <div class="two-col">
+      <div class="chart-box">
+        <div class="chart-title">Average Rank by Test Type</div>
+        <div class="chart-sub">Lower = better</div>
+
+        <div class="bar-row">
+          <div class="bar-label">Minor</div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:45%; background: linear-gradient(90deg, var(--accent), #0099bb)">
+              <span class="bar-val">82</span>
+            </div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Major</div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:43%; background: linear-gradient(90deg, var(--orange), #cc6600)">
+              <span class="bar-val">79</span>
+            </div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Revision</div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:55%; background: linear-gradient(90deg, var(--green), #00cc66)">
+              <span class="bar-val">101</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chart-box">
+        <div class="chart-title">Main vs Advanced Gap</div>
+        <div class="chart-sub">Your biggest problem visualised</div>
+
+        <div class="bar-row">
+          <div class="bar-label">Main Avg</div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:72%; background: linear-gradient(90deg, var(--green), #00cc66)">
+              <span class="bar-val">79</span>
+            </div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Adv Avg</div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:20%; background: linear-gradient(90deg, var(--red), #cc0022)">
+              <span class="bar-val">22</span>
+            </div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">SRG Target</div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:45%; background: linear-gradient(90deg, var(--accent), #0099bb)">
+              <span class="bar-val">150+</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Insights -->
+  <div class="section">
+    <div class="section-header">
+      <span class="section-title">// System Analysis</span>
+      <div class="section-line"></div>
+    </div>
+    <div class="insight-grid">
+      <div class="insight-card danger">
+        <div class="insight-tag">Critical Vulnerability</div>
+        <div class="insight-text"><strong>JEE Advanced avg: 22/300.</strong> You're basically skipping half the paper. Fix this first, everything else follows.</div>
+      </div>
+      <div class="insight-card warn">
+        <div class="insight-tag">Consistency Bug</div>
+        <div class="insight-text"><strong>Rank swings from 34 to 189</strong> in the same month. Peak ability is there — floor needs raising.</div>
+      </div>
+      <div class="insight-card good">
+        <div class="insight-tag">Recovery Detected</div>
+        <div class="insight-text"><strong>Dec–Feb trend is upward.</strong> Main scores 91 → 102 → 113. Class 12 starts from this momentum.</div>
+      </div>
+      <div class="insight-card info">
+        <div class="insight-tag">SRG Intel</div>
+        <div class="insight-text"><strong>You've hit rank 34, 45, 46, 47.</strong> You have SRG-level ability. You just need to show up consistently.</div>
+      </div>
+      <div class="insight-card danger">
+        <div class="insight-tag">Sept 2025 Crash</div>
+        <div class="insight-text"><strong>Rank 104 + 128 back to back.</strong> Burnout or overload. Watch for this pattern repeating in Class 12.</div>
+      </div>
+      <div class="insight-card warn">
+        <div class="insight-tag">Mocks Skipped</div>
+        <div class="insight-text"><strong>3 absent mocks in November.</strong> Every skipped mock = one less rep. Never skip again.</div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div class="footer-text">THYRINX · ALLEN CLASS 11 · 24 TESTS LOGGED</div>
+    <div class="target-badge">TARGET // SRG RANK &lt; 30</div>
+  </footer>
+
+</div>
+
+<script>
+// All test data
+const allTests = [
+  // Minor
+  { date:'Apr 29', type:'Minor', pattern:'Main', rank:49, marks:97 },
+  { date:'Apr 29', type:'Minor', pattern:'Adv', rank:45, marks:47 },
+  { date:'Jun 27', type:'Minor', pattern:'Main', rank:72, marks:76 },
+  { date:'Jun 27', type:'Minor', pattern:'Adv', rank:82, marks:20 },
+  { date:'Aug 20', type:'Minor', pattern:'Main', rank:72, marks:61 },
+  { date:'Aug 21', type:'Minor', pattern:'Adv', rank:90, marks:46 },
+  { date:'Sep 18', type:'Minor', pattern:'Main', rank:104, marks:43 },
+  { date:'Sep 18', type:'Minor', pattern:'Adv', rank:128, marks:7 },
+  { date:'Nov 19', type:'Minor', pattern:'Main', rank:62, marks:66 },
+  { date:'Nov 19', type:'Minor', pattern:'Adv', rank:50, marks:27 },
+  { date:'Dec 18', type:'Minor', pattern:'Main', rank:47, marks:91 },
+  { date:'Dec 18', type:'Minor', pattern:'Adv', rank:139, marks:7 },
+  // Major
+  { date:'Jul 25', type:'Major', pattern:'Main', rank:67, marks:68 },
+  { date:'Jul 25', type:'Major', pattern:'Adv', rank:96, marks:24 },
+  { date:'Oct 17', type:'Major', pattern:'Main', rank:77, marks:51 },
+  { date:'Oct 17', type:'Major', pattern:'Adv', rank:72, marks:17 },
+  { date:'Jan 21', type:'Major', pattern:'Main', rank:46, marks:113 },
+  { date:'Jan 21', type:'Major', pattern:'Adv', rank:114, marks:13 },
+  // Revision
+  { date:'Jan 31', type:'Revision', pattern:'Main', rank:57, marks:98 },
+  { date:'Jan 31', type:'Revision', pattern:'Adv', rank:93, marks:14 },
+  { date:'Feb 03', type:'Revision', pattern:'Main', rank:50, marks:102 },
+  { date:'Feb 03', type:'Revision', pattern:'Adv', rank:93, marks:28 },
+  { date:'Feb 09', type:'Revision', pattern:'Main', rank:80, marks:87 },
+  { date:'Feb 09', type:'Revision', pattern:'Adv', rank:34, marks:43 },
+  { date:'Feb 11', type:'Revision', pattern:'Main', rank:157, marks:42 },
+  { date:'Feb 11', type:'Revision', pattern:'Adv', rank:189, marks:-6 },
+];
+
+const typeColors = { Minor: '#00d4ff', Major: '#ff8800', Revision: '#00ff88' };
+
+function getColor(test) { return typeColors[test.type]; }
+
+let rankChart, mainChart, advChart;
+
+function drawRankChart(filter) {
+  const ctx = document.getElementById('rankChart').getContext('2d');
+
+  let data = allTests;
+  if (filter === 'main') data = allTests.filter(t => t.pattern === 'Main');
+  if (filter === 'adv') data = allTests.filter(t => t.pattern === 'Adv');
+
+  const labels = data.map(t => `${t.date} ${t.pattern}`);
+  const ranks = data.map(t => t.rank);
+  const colors = data.map(t => getColor(t));
+
+  if (rankChart) rankChart.destroy();
+
+  rankChart = new Chart(ctx, {
+    type: 'scatter',
+    data: {
+      datasets: [{
+        data: data.map((t,i) => ({ x: i, y: t.rank })),
+        pointBackgroundColor: colors,
+        pointBorderColor: colors,
+        pointRadius: 7,
+        pointHoverRadius: 10,
+        showLine: true,
+        borderColor: 'rgba(255,255,255,0.08)',
+        borderWidth: 1,
+        fill: false,
+        tension: 0.3,
+      }, {
+        data: data.map((t,i) => ({ x: i, y: 30 })),
+        showLine: true,
+        borderColor: 'rgba(255,51,85,0.5)',
+        borderWidth: 1,
+        borderDash: [6,4],
+        pointRadius: 0,
+        fill: false,
+        label: 'SRG Cutoff'
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#0d1318',
+          borderColor: '#1a2530',
+          borderWidth: 1,
+          titleColor: '#00d4ff',
+          bodyColor: '#c8d8e8',
+          titleFont: { family: 'Share Tech Mono', size: 10 },
+          bodyFont: { family: 'Share Tech Mono', size: 10 },
+          callbacks: {
+            title: (items) => {
+              const i = items[0].dataIndex;
+              const t = data[i];
+              if (!t) return '';
+              return `${t.date} · ${t.type} · ${t.pattern}`;
+            },
+            label: (item) => {
+              const t = data[item.dataIndex];
+              if (!t) return '';
+              return `Rank: ${t.rank}  |  Marks: ${t.marks}`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: 'rgba(255,255,255,0.03)' },
+          ticks: {
+            color: '#4a6070',
+            font: { family: 'Share Tech Mono', size: 9 },
+            callback: (val) => {
+              const t = data[val];
+              return t ? t.date : '';
+            }
+          },
+          border: { color: '#1a2530' }
+        },
+        y: {
+          reverse: true,
+          min: 1,
+          max: 200,
+          grid: { color: 'rgba(255,255,255,0.03)' },
+          ticks: {
+            color: '#4a6070',
+            font: { family: 'Share Tech Mono', size: 9 },
+          },
+          border: { color: '#1a2530' },
+          title: {
+            display: true,
+            text: 'RANK (lower = better)',
+            color: '#4a6070',
+            font: { family: 'Share Tech Mono', size: 9 }
+          }
+        }
+      }
+    }
+  });
+}
+
+function drawScoreCharts() {
+  const mainData = allTests.filter(t => t.pattern === 'Main');
+  const advData = allTests.filter(t => t.pattern === 'Adv');
+
+  const scoreChartOpts = (data, targetLine) => ({
+    type: 'bar',
+    data: {
+      labels: data.map(t => t.date),
+      datasets: [{
+        data: data.map(t => Math.max(0, t.marks)),
+        backgroundColor: data.map(t => {
+          if (t.marks >= 100) return 'rgba(0,255,136,0.7)';
+          if (t.marks >= 60) return 'rgba(255,136,0,0.7)';
+          return 'rgba(255,51,85,0.7)';
+        }),
+        borderRadius: 2,
+        borderSkipped: false,
+      }, {
+        type: 'line',
+        data: data.map(() => targetLine),
+        borderColor: 'rgba(0,212,255,0.5)',
+        borderWidth: 1,
+        borderDash: [4,4],
+        pointRadius: 0,
+        fill: false,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#0d1318',
+          borderColor: '#1a2530',
+          borderWidth: 1,
+          titleColor: '#00d4ff',
+          bodyColor: '#c8d8e8',
+          titleFont: { family: 'Share Tech Mono', size: 10 },
+          bodyFont: { family: 'Share Tech Mono', size: 10 },
+          callbacks: {
+            title: (items) => data[items[0].dataIndex]?.date || '',
+            label: (item) => `Marks: ${data[item.dataIndex]?.marks} · ${data[item.dataIndex]?.type}`
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: { color: '#4a6070', font: { family: 'Share Tech Mono', size: 9 } },
+          border: { color: '#1a2530' }
+        },
+        y: {
+          grid: { color: 'rgba(255,255,255,0.03)' },
+          ticks: { color: '#4a6070', font: { family: 'Share Tech Mono', size: 9 } },
+          border: { color: '#1a2530' }
+        }
+      }
+    }
+  });
+
+  if (mainChart) mainChart.destroy();
+  if (advChart) advChart.destroy();
+  mainChart = new Chart(document.getElementById('mainScoreChart').getContext('2d'), scoreChartOpts(mainData, 130));
+  advChart = new Chart(document.getElementById('advScoreChart').getContext('2d'), scoreChartOpts(advData, 80));
+}
+
+function switchTab(filter) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+  drawRankChart(filter);
+}
+
+// Load Chart.js then draw
+const script = document.createElement('script');
+script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js';
+script.onload = () => {
+  drawRankChart('all');
+  drawScoreCharts();
+};
+document.head.appendChild(script);
+</script>
+</body>
+</html>
